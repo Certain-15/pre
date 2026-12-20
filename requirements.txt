@@ -1,0 +1,18 @@
+# the web app
+Django==5.2.20
+djangorestframework==3.18.3
+djangorestframework_simplejwt==5.5.1
+drf-yasg==1.21.18
+python-dotenv==1.2.4
+
+# database, cache, background tasks
+psycopg2-binary==2.9.13
+redis==8.2.0
+celery==5.7.0
+
+# file storage and calls to outside services
+boto3==1.45.0
+requests==2.34.2
+
+# code style
+black==26.12.0
