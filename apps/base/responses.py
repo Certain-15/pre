@@ -32,11 +32,14 @@ class PaginatedResponse(BaseResponse):
 
     {"status": {...}, "data": [...],
      "pagination": {"count", "limit", "offset", "next", "previous"}}
-    "pagination" is null when the caller sent ?pagination=false.
+    allow_all_rows=True only for a short list, like a dropdown: there
+    ?pagination=false gives every row, and "pagination" is null.
     """
 
-    def __init__(self, queryset, serializer_class, request, message=None):
-        paginator = CustomLimitOffsetPagination()
+    def __init__(
+        self, queryset, serializer_class, request, message=None, allow_all_rows=False
+    ):
+        paginator = CustomLimitOffsetPagination(allow_all_rows=allow_all_rows)
         page = paginator.paginate_queryset(queryset, request)
         rows = queryset if page is None else page
 

@@ -1,6 +1,7 @@
 import uuid
 from django.db import models
-from apps.base.managers import SoftDeleteManager, AllObjectsManager
+
+from apps.base.managers import AllObjectsManager, SoftDeleteManager
 
 
 class BaseModel(models.Model):
@@ -67,7 +68,7 @@ class BaseModel(models.Model):
     def hard_delete(self, using=None, keep_parents=False):
         """Permanently delete this instance."""
 
-        return super().delete()
+        return super().delete(using=using, keep_parents=keep_parents)
 
     def restore(self, using=None):
         """Restore this instance through the custom QuerySet."""
