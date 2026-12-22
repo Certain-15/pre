@@ -1,5 +1,5 @@
 from django.contrib import admin
-from django.urls import path
+from django.urls import include, path
 from drf_yasg import openapi
 from drf_yasg.views import get_schema_view
 from rest_framework.permissions import AllowAny
@@ -14,6 +14,7 @@ docs = get_schema_view(
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/docs/", docs.with_ui("swagger", cache_timeout=0), name="api-docs"),
+    path("api/v1/auth/", include("apps.authentication.urls")),
 ]
 
 

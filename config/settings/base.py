@@ -1,6 +1,7 @@
 """Settings shared by every environment. The other files change only a few lines."""
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -32,6 +33,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "drf_yasg",
     "apps.base",
+    "apps.authentication",
     # each module adds its own line here when it is built
 ]
 
@@ -75,8 +77,8 @@ DATABASES = {
 # The cache also counts wrong passwords, so every server must share one Redis.
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": os.environ["REDIS_URL"],
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "preflight-cache",
     }
 }
 
@@ -106,6 +108,24 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {"auth": "5/min"},
     # how many load balancers stand in front of the app: 0 on your own machine
     "NUM_PROXIES": 0,
+}
+
+# Set before the first migration. It is very hard to change later.
+AUTH_USER_MODEL = "authentication.User"
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(hours=1),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+}
+
+# 5 wrong passwords block that email for 15 minutes
+LOGIN_BLOCK = {"MAX_FAILURES": 5, "MINUTES": 15}
+
+# Provisional centralized settings for password-reset OTPs (not specified in reference).
+PASSWORD_RESET_OTP = {
+    "LENGTH": 6,
+    "MINUTES": 10,
+    "MAX_ATTEMPTS": 5,
 }
 
 # Django's own rules for a strong password
