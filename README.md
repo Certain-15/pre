@@ -8,11 +8,11 @@ A web app that reads a job's spec file and its artwork, compares them, and shows
 python-weo_preflight_checker/
 ├── apps/
 │   ├── base/             shared code, no tables
-│   ├── authentication/   later: module 2
+│   ├── authentication/   login with an emailed code, users, passwords
 │   ├── companies/        later: module 3
 │   ├── jobs/             later: module 4
 │   ├── preflight/        later: module 5
-│   ├── notifications/    later: module 6
+│   ├── notifications/    the emails; its tables come later: module 6
 │   └── logs/             later: module 7
 ├── config/
 │   ├── settings/
@@ -52,8 +52,34 @@ apps/base/exceptions.py    our errors and the error handler
 apps/base/tasks.py         BaseTask: when to try again
 apps/base/api_client.py    ApiClient: calls to outside services
 apps/base/storage.py       FileStorage: upload link, worker download
-apps/base/tests.py         tests for the files above
+apps/base/checks.py        only services may write to the database
+apps/base/tests/           tests for the files above
 ```
+
+## Authentication module
+
+Every login has two steps: the password, then a 6-digit code sent by email. This is the same for the API, Django admin and the API docs. Only `services.py` holds the rules.
+
+| Role | API | API docs | Django admin |
+| --- | --- | --- | --- |
+| Admin | yes | yes | only if also a superuser |
+| Project Manager | yes | no | no |
+| Contractor | yes | no | no |
+
+| Method | URL, under `/api/v1/auth/` | What it does |
+| --- | --- | --- |
+| POST | `login/` | Check the password, email the code |
+| POST | `login/verify-otp/` | Check the code, return the tokens and the user |
+| POST | `token/refresh/` | Get a new access token |
+| POST | `reset-password/` | Email a reset code |
+| POST | `reset-password/verify-otp/` | Check the reset code, save the new password |
+| POST | `change-password/` | Change your own password |
+| GET, POST | `users/` | List the users, create a user |
+| PATCH | `users/<id>/` | Edit a user |
+
+## Notifications module
+
+Only the part that authentication needs: `NotificationService` and the login code, reset code and new user emails. Its tables come later, with module 6.
 
 ## Local setup
 
@@ -71,7 +97,12 @@ createuser preflight --createdb --pwprompt
 createdb preflight --owner preflight
 ```
 
-Do not run `migrate` yet. The first migration comes with module 2 (authentication), because our own `User` must exist before it.
+```bash
+python manage.py migrate
+python manage.py createsuperuser   # the first admin
+```
+
+In development the login code is printed in the terminal, not emailed.
 
 ## Run it
 

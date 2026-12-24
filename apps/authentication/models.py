@@ -2,7 +2,7 @@ from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin
 from django.db import models
 from django.db.models.functions import Lower
 
-from apps.authentication.choices import OTPPurposeChoices, RoleChoices
+from apps.authentication.choices import OTPPurpose, RoleChoices
 from apps.authentication.managers import CustomUserManager
 from apps.base.models import BaseModel
 
@@ -12,7 +12,6 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
 
     email = models.EmailField(
         max_length=254,
-        unique=True,
         verbose_name="Email",
         help_text="Email address used for login. Stored in lowercase.",
     )
@@ -47,12 +46,18 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
     class Meta(BaseModel.Meta):
         verbose_name = "User"
         verbose_name_plural = "Users"
-        constraints = [models.UniqueConstraint(Lower("email"), name="uniq_lower_email")]
-
-    def save(self, *args, **kwargs):
-        if self.email:
-            self.email = self.email.strip().lower()
-        super().save(*args, **kwargs)
+        constraints = [
+            models.UniqueConstraint(
+                fields=["email"],
+                name="user_email_unique",
+                violation_error_message="A user with this email already exists.",
+                violation_error_code="email_taken",
+            ),
+            # UserService and the manager store it in lowercase. This refuses the rest.
+            models.CheckConstraint(
+                condition=models.Q(email=Lower("email")), name="user_email_lowercase"
+            ),
+        ]
 
     def __str__(self):
         return self.email
@@ -67,12 +72,13 @@ class OTPCode(BaseModel):
         related_name="otp_codes",
         verbose_name="User",
         help_text="User the code was sent to.",
+        db_index=False,  # the index below starts with user
     )
     purpose = models.CharField(
         max_length=20,
-        choices=OTPPurposeChoices.get_choices(),
+        choices=OTPPurpose.get_choices(),
         verbose_name="Purpose",
-        help_text=OTPPurposeChoices.get_help_text(),
+        help_text=OTPPurpose.get_help_text(),
     )
     code_hash = models.CharField(
         max_length=128,
@@ -80,13 +86,10 @@ class OTPCode(BaseModel):
         help_text="The code, hashed with make_password(). Never the code itself.",
     )
     expires_at = models.DateTimeField(
-        verbose_name="Expires at",
-        help_text="The code stops working at this time.",
+        verbose_name="Expires at", help_text="The code stops working at this time."
     )
     attempts = models.PositiveSmallIntegerField(
-        default=0,
-        verbose_name="Attempts",
-        help_text="Number of wrong tries so far.",
+        default=0, verbose_name="Attempts", help_text="Number of wrong tries so far."
     )
     used_at = models.DateTimeField(
         null=True,
@@ -96,14 +99,13 @@ class OTPCode(BaseModel):
     )
 
     class Meta(BaseModel.Meta):
-        verbose_name = "OTP Code"
-        verbose_name_plural = "OTP Codes"
+        verbose_name = "OTP code"
+        verbose_name_plural = "OTP codes"
         indexes = [
             models.Index(
-                fields=["user", "purpose", "used_at"],
-                name="auth_otp_user_purp_used_idx",
+                fields=["user", "purpose", "used_at"], name="otp_user_purpose_used_idx"
             )
         ]
 
     def __str__(self):
-        return f"{self.user_id} - {self.purpose}"
+        return f"{self.user_id} {self.purpose}"

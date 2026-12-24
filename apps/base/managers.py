@@ -36,5 +36,3 @@ class SoftDeleteManager(models.Manager.from_queryset(SoftDeleteQuerySet)):
 
 class AllObjectsManager(models.Manager.from_queryset(SoftDeleteQuerySet)):
     """Returns all records including soft deleted."""
-
-    pass

@@ -1,0 +1,26 @@
+{% extends "admin/login.html" %}
+
+{% block content %}
+{% for error in form.non_field_errors %}
+<p class="errornote">{{ error }}</p>
+{% endfor %}
+
+<div id="content-main">
+<p>We sent a code to your email.</p>
+
+<form action="{{ app_path }}" method="post" id="login-form">{% csrf_token %}
+  <div class="form-row">
+    {{ form.otp.errors }}
+    {{ form.otp.label_tag }} {{ form.otp }}
+    <input type="hidden" name="next" value="{{ next }}">
+  </div>
+  <div class="password-reset-link">
+    <a href="{% url 'admin:login' %}?next={{ next|urlencode }}">No code? Log in again</a>
+  </div>
+  <div class="submit-row">
+    <input type="submit" value="Log in">
+  </div>
+</form>
+
+</div>
+{% endblock %}

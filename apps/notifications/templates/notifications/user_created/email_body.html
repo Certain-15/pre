@@ -1,0 +1,7 @@
+{% extends "notifications/base_email.html" %}
+{% block message %}<p>Hi {{ recipient.first_name }},</p>
+<p>You have a new account in the Preflight Checker.</p>
+<p>Email: <b>{{ recipient.email }}</b></p>
+<p>Password: <b>{{ password }}</b></p>
+<p>Each time you log in, we also email you a code.</p>
+<p>Keep this password private. You can change it after you log in.</p>{% endblock %}

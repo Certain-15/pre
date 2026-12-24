@@ -1,0 +1,22 @@
+<style>
+    .docs-logout {
+        position: fixed;
+        top: 12px;
+        right: 16px;
+        z-index: 9999;
+    }
+
+    .docs-logout button {
+        padding: 8px 12px;
+        cursor: pointer;
+    }
+</style>
+
+<form
+    class="docs-logout"
+    method="post"
+    action="{% url 'docs-logout' %}"
+>
+    {% csrf_token %}
+    <button type="submit">Log out</button>
+</form>

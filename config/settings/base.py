@@ -24,7 +24,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 SHOW_ERROR_DETAILS = False
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
+    "apps.authentication.apps.PreflightAdminConfig",  # Django admin with our login
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "drf_yasg",
     "apps.base",
     "apps.authentication",
+    "apps.notifications",
     # each module adds its own line here when it is built
 ]
 
@@ -51,7 +52,7 @@ MIDDLEWARE = [
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],  # adds the log out button to the API docs
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -62,6 +63,7 @@ TEMPLATES = [
         },
     },
 ]
+
 
 DATABASES = {
     "default": {
@@ -77,8 +79,8 @@ DATABASES = {
 # The cache also counts wrong passwords, so every server must share one Redis.
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "LOCATION": "preflight-cache",
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": os.environ["REDIS_URL"],
     }
 }
 
@@ -101,31 +103,16 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
     # every API needs a logged-in user unless the view says otherwise
-    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_PERMISSION_CLASSES": ["apps.authentication.permissions.IsAPIUser"],
     "EXCEPTION_HANDLER": "apps.base.exceptions.custom_exception_handler",
     "DEFAULT_PAGINATION_CLASS": "apps.base.pagination.CustomLimitOffsetPagination",
-    # module 2 uses this one for the login APIs
-    "DEFAULT_THROTTLE_RATES": {"auth": "5/min"},
+    "DEFAULT_THROTTLE_RATES": {
+        "auth": "5/min",  # each email: login, and every code check
+        "otp": "1/min",  # each email: password reset codes
+        "ip": "60/min",  # each IP: all of these together, and the Django admin login
+    },
     # how many load balancers stand in front of the app: 0 on your own machine
     "NUM_PROXIES": 0,
-}
-
-# Set before the first migration. It is very hard to change later.
-AUTH_USER_MODEL = "authentication.User"
-
-SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(hours=1),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
-}
-
-# 5 wrong passwords block that email for 15 minutes
-LOGIN_BLOCK = {"MAX_FAILURES": 5, "MINUTES": 15}
-
-# Provisional centralized settings for password-reset OTPs (not specified in reference).
-PASSWORD_RESET_OTP = {
-    "LENGTH": 6,
-    "MINUTES": 10,
-    "MAX_ATTEMPTS": 5,
 }
 
 # Django's own rules for a strong password
@@ -162,4 +149,32 @@ LOGGING = {
     "loggers": {
         "django": {"handlers": ["console"], "level": "INFO", "propagate": False}
     },
+}
+
+# Set before the first migration. It is very hard to change later.
+AUTH_USER_MODEL = "authentication.User"
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(hours=1),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    "CHECK_REVOKE_TOKEN": True,  # a new password ends every old login
+}
+
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+
+OTP = {
+    "LENGTH": 6,
+    "LOGIN_MINUTES": 5,
+    "RESET_MINUTES": 15,
+    "MAX_TRIES": 5,
+}
+
+LOGIN_BLOCK = {"MAX_FAILURES": 5, "MINUTES": 15}
+
+# Every login: which roles may use it, and if only superusers with Django admin access
+# may. After the password, all of them email a code.
+LOGINS = {
+    "api": {"roles": ["admin", "project_manager", "contractor"]},
+    "admin": {"roles": ["admin"], "superuser": True},
+    "docs": {"roles": ["admin"]},
 }

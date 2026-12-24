@@ -1,0 +1,20 @@
+{% extends "docs/login.html" %}
+
+{% block action %}{% url 'docs-login-verify-otp' %}{% endblock %}
+
+{% block fields %}
+<p>We sent a code to your email.</p>
+
+<label for="otp">Code</label>
+<input
+    type="text"
+    id="otp"
+    name="otp"
+    inputmode="numeric"
+    autocomplete="one-time-code"
+    autofocus
+    required
+>
+
+<p><a href="{% url 'docs-login' %}?next={{ next|urlencode }}">No code? Log in again</a></p>
+{% endblock %}

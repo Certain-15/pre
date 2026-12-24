@@ -1,4 +1,5 @@
 import uuid
+
 from django.db import models
 
 from apps.base.managers import AllObjectsManager, SoftDeleteManager

@@ -4,6 +4,13 @@ from drf_yasg import openapi
 from drf_yasg.views import get_schema_view
 from rest_framework.permissions import AllowAny
 
+from apps.authentication.views import (
+    DocsLoginView,
+    DocsLogoutView,
+    VerifyDocsLoginOTPView,
+    docs_login_required,
+)
+
 docs = get_schema_view(
     openapi.Info(title="Preflight Checker API", default_version="v1"),
     public=True,
@@ -13,7 +20,18 @@ docs = get_schema_view(
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-    path("api/docs/", docs.with_ui("swagger", cache_timeout=0), name="api-docs"),
+    path(
+        "api/docs/",
+        docs_login_required(docs.with_ui("swagger", cache_timeout=0)),
+        name="api-docs",
+    ),
+    path("api/docs/login/", DocsLoginView.as_view(), name="docs-login"),
+    path(
+        "api/docs/login/verify-otp/",
+        VerifyDocsLoginOTPView.as_view(),
+        name="docs-login-verify-otp",
+    ),
+    path("api/docs/logout/", DocsLogoutView.as_view(), name="docs-logout"),
     path("api/v1/auth/", include("apps.authentication.urls")),
 ]
 

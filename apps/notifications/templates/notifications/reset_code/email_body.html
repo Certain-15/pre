@@ -1,0 +1,6 @@
+{% extends "notifications/base_email.html" %}
+{% block message %}<p>Hi {{ recipient.first_name }},</p>
+<p>Your password reset code is:</p>
+<p style="font-size: 28px; font-weight: bold; letter-spacing: 4px;">{{ code }}</p>
+<p>It expires in {{ minutes }} minutes. Enter it with your new password.</p>
+<p>If you didn't ask for this, ignore this email: your password stays the same.</p>{% endblock %}

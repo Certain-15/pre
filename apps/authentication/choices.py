@@ -2,14 +2,15 @@ from apps.base.choices import ChoiceEnum
 
 
 class RoleChoices(ChoiceEnum):
-    """Roles assigned to users."""
+    """Available roles for users."""
 
     ADMIN = ("admin", "Admin")
     PROJECT_MANAGER = ("project_manager", "Project Manager")
     CONTRACTOR = ("contractor", "Contractor")
 
 
-class OTPPurposeChoices(ChoiceEnum):
-    """Supported purposes for one-time passwords."""
+class OTPPurpose(ChoiceEnum):
+    """Available choices for OTP purpose."""
 
+    LOGIN = ("login", "Login")
     RESET_PASSWORD = ("reset_password", "Reset Password")
