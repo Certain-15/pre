@@ -9,7 +9,7 @@ python-weo_preflight_checker/
 ├── apps/
 │   ├── base/             shared code, no tables
 │   ├── authentication/   login with an emailed code, users, passwords
-│   ├── companies/        later: module 3
+│   ├── companies/        companies we work for
 │   ├── jobs/             later: module 4
 │   ├── preflight/        later: module 5
 │   ├── notifications/    the emails; its tables come later: module 6
@@ -80,6 +80,22 @@ Every login has two steps: the password, then a 6-digit code sent by email. This
 ## Notifications module
 
 Only the part that authentication needs: `NotificationService` and the login code, reset code and new user emails. Its tables come later, with module 6.
+
+## Companies module
+
+Keeps the companies we work for (`Company`, with `CompanyKind` currently supporting `client`). Company names are unique in any letter case (`company_name_taken`), enforced by the database constraint. All reads and writes go through `CompanyService`, and Django admin uses `ServiceAdmin`.
+
+| Role | Access |
+| --- | --- |
+| Admin | yes |
+| Project Manager | yes |
+| Contractor | no |
+
+| Method | URL, under `/api/v1/` | What it does |
+| --- | --- | --- |
+| GET | `companies/` | List companies (`?search=`, `?kind=`, `?limit=`, `?offset=`, `?pagination=false`) |
+| POST | `companies/` | Create a company |
+| PATCH | `companies/<id>/` | Edit a company |
 
 ## Local setup
 

@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "apps.base",
     "apps.authentication",
     "apps.notifications",
+    "apps.companies",
     # each module adds its own line here when it is built
 ]
 
