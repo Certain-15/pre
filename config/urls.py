@@ -34,6 +34,7 @@ urlpatterns = [
     path("api/docs/logout/", DocsLogoutView.as_view(), name="docs-logout"),
     path("api/v1/auth/", include("apps.authentication.urls")),
     path("api/v1/", include("apps.companies.urls")),
+    path("api/v1/", include("apps.jobs.urls")),
 ]
 
 

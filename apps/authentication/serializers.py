@@ -48,6 +48,15 @@ class ChangePasswordSerializer(serializers.Serializer):
     new_password = serializers.CharField(trim_whitespace=False)
 
 
+class UserSummarySerializer(serializers.Serializer):
+    """The few user fields shown inside another answer, such as a job."""
+
+    id = serializers.UUIDField()
+    email = serializers.EmailField()
+    first_name = serializers.CharField()
+    last_name = serializers.CharField()
+
+
 class UserSerializer(serializers.Serializer):
     """How a user is shown, in the users list and after login."""
 

@@ -3,6 +3,13 @@ from rest_framework import serializers
 from apps.companies.choices import CompanyKind
 
 
+class CompanySummarySerializer(serializers.Serializer):
+    """The few company fields shown inside another answer, such as a job."""
+
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+
+
 class CompanySerializer(serializers.Serializer):
     """The fields of a company, for create, update and read. No rules here."""
 
