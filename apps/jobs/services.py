@@ -1,19 +1,29 @@
-from apps.authentication.choices import RoleChoices
-from apps.authentication.services import UserService
-from apps.base.services import BaseService
-from apps.companies.services import CompanyService
-from rest_framework.exceptions import ValidationError
-from apps.jobs.models import Job, SpecFile, ArtworkSlot, Artwork
 import uuid
-from apps.base.storage import FileStorage
 from pathlib import Path
-from apps.jobs.choices import SpecFileStatus, ArtworkStatus
+
 from django.db import transaction
-from apps.base.exceptions import CustomException
 from django.db.models import Max
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from apps.authentication.choices import RoleChoices
+from apps.authentication.services import UserService
+from apps.base.exceptions import CustomException
+from apps.base.services import BaseService
+from apps.base.storage import FileStorage
+from apps.companies.services import CompanyService
+from apps.jobs.choices import ArtworkStatus, SpecFileStatus
+from apps.jobs.models import Artwork, ArtworkSlot, Job, SpecFile
+
+# MODULE 6, notify(). Is it built? Then remove the # from the lines below.
+# from apps.notifications.services import NotificationService
+# MODULE 5, preflight. Is it built? Then remove the # from the lines below.
+# from apps.preflight.exceptions import FileNotReadable
+# from apps.preflight.services import PreflightService
 
 CONTRACTOR = RoleChoices.get_value("CONTRACTOR")
+MAX_SMALL_INT = 32767
+MAX_FILE_SIZE = 2 * 1024 * 1024 * 1024  # 2 GB
 
 
 class JobService(BaseService):
@@ -22,6 +32,22 @@ class JobService(BaseService):
     # A new filter or search field is one more Job field name here.
     FILTER_FIELDS = ("company_id", "contractor_id", "status")
     SEARCH_FIELDS = ("job_code", "name")
+
+    @staticmethod
+    def build_storage_key(folder, file_name):
+        """Return a unique S3 storage key inside folder."""
+
+        safe_name = Path(file_name).name
+        return f"{folder}/{uuid.uuid4()}-{safe_name}"
+
+    @staticmethod
+    def validate_file_size(file_size):
+        """Raise a validation error (422) if file_size is negative or exceeds 2 GB."""
+
+        if file_size is not None and not (0 <= file_size <= MAX_FILE_SIZE):
+            raise ValidationError(
+                {"file_size": ["File size must be between 0 bytes and 2 GB."]}
+            )
 
     @classmethod
     def list_jobs(cls, user, filters=None):
@@ -94,11 +120,6 @@ class SpecFileService(BaseService):
     """Handles spec file uploads, reading and slot confirmation."""
 
     @staticmethod
-    def create_storage_key(job_id, file_name):
-        safe_name = Path(file_name).name
-        return f"jobs/{job_id}/spec-files/{uuid.uuid4()}-{safe_name}"
-
-    @staticmethod
     def list_spec_files(job=None):
         """Return the spec files, newest first. With a job, only the files of that job."""
 
@@ -106,7 +127,6 @@ class SpecFileService(BaseService):
             "job", "uploaded_by", "confirmed_by"
         )
         return spec_files.filter(job=job) if job else spec_files
-
 
     @staticmethod
     def get_spec_file(spec_file_id):
@@ -130,7 +150,7 @@ class SpecFileService(BaseService):
     def start_upload(cls, job, file_name, uploaded_by):
         """Create a spec file row with uploading status and return s3 upload url."""
 
-        key = cls.create_storage_key(job.pk, file_name)
+        key = JobService.build_storage_key(f"jobs/{job.pk}/spec-files", file_name)
         upload_url = FileStorage.upload_link(key)
         spec_file = SpecFile.objects.create(
             job=job,
@@ -145,6 +165,8 @@ class SpecFileService(BaseService):
         """Spec file uploaded and queue the reading task."""
 
         from apps.jobs.tasks import read_spec_file_task
+
+        JobService.validate_file_size(file_size)
 
         retry = ("UPLOADING", "READING", "READ_FAILED")
         if spec_file.status not in map(SpecFileStatus.get_value, retry):
@@ -180,20 +202,57 @@ class SpecFileService(BaseService):
         #         status=SpecFileStatus.get_value("READ"),
         #     )
         # except FileNotReadable:
-        #     cls.save_changes(
-        #         spec_file, status=SpecFileStatus.get_value("READ_FAILED")
-        #     )
+        #     with transaction.atomic():
+        #         cls.save_changes(
+        #             spec_file, status=SpecFileStatus.get_value("READ_FAILED")
+        #         )
+        #         # MODULE 6, notify(). Is it built? Then remove the # from the lines below.
+        #         # NotificationService.notify(
+        #         #     [spec_file.uploaded_by],
+        #         #     title="We could not read your spec file.",
+        #         #     message=spec_file.file_name,
+        #         # )
+
+    @staticmethod
+    def _validate_slots(slots):
+        """Validate artwork slot numbers, scales and dimensions."""
+
+        slot_errors = []
+        has_errors = False
+        for slot in slots:
+            errors = {}
+            number = slot.get("number")
+            scale = slot.get("scale", 1)
+            if number is None or not (1 <= number <= MAX_SMALL_INT):
+                errors["number"] = [f"Must be between 1 and {MAX_SMALL_INT}."]
+            if scale is None or not (1 <= scale <= MAX_SMALL_INT):
+                errors["scale"] = [f"Must be between 1 and {MAX_SMALL_INT}."]
+            if slot["width_in"] <= 0:
+                errors["width_in"] = ["Must be greater than 0."]
+            if slot["height_in"] <= 0:
+                errors["height_in"] = ["Must be greater than 0."]
+            if slot["bleed_in"] < 0:
+                errors["bleed_in"] = ["Must be 0 or greater."]
+            slot_errors.append(errors)
+            if errors:
+                has_errors = True
+
+        if has_errors:
+            raise ValidationError({"slots": slot_errors})
 
     @classmethod
     @transaction.atomic
     def confirm(cls, spec_file, confirmed_by, slots):
         """Confirm a read spec file and create its artwork slot."""
 
+        spec_file = SpecFile.objects.select_for_update().get(pk=spec_file.pk)
         if spec_file.status != SpecFileStatus.get_value("READ"):
             raise CustomException(
                 "Only a spec file that has been read can be confirmed.",
                 code="spec_file_not_read",
             )
+
+        cls._validate_slots(slots)
 
         cls.save_changes(
             spec_file,
@@ -223,11 +282,6 @@ class ArtworkService(BaseService):
     """Checks and decides artworks."""
 
     FILTER_FIELDS = ("slot_id", "status")
-
-    @staticmethod
-    def build_storage_key(slot_id, version, file_name):
-        safe_name = Path(file_name).name
-        return f"artwork-slots/{slot_id}/v{version}-{uuid.uuid4()}-{safe_name}"
 
     @staticmethod
     def get_slot_for_user(user, slot_id):
@@ -283,7 +337,9 @@ class ArtworkService(BaseService):
                 or 0
             )
             next_version = last_version + 1
-            key = cls.build_storage_key(locked_slot.pk, next_version, safe_name)
+            key = JobService.build_storage_key(
+                f"artwork-slots/{locked_slot.pk}/v{next_version}", safe_name
+            )
             artwork = Artwork.objects.create(
                 slot=locked_slot,
                 version=next_version,
@@ -296,7 +352,7 @@ class ArtworkService(BaseService):
         return artwork, upload_url
 
     @classmethod
-    def mark_uploaded(cls, artwork):
+    def mark_uploaded(cls, artwork, file_size=None):
         """The browser finished sending the file to storage: start the checks.
 
         Calling it again before the checks finish starts them again, so an artwork
@@ -306,13 +362,19 @@ class ArtworkService(BaseService):
         # Imported here because tasks.py imports this file.
         from apps.jobs.tasks import run_checks_task
 
+        JobService.validate_file_size(file_size)
+
         not_checked = ("UPLOADING", "CHECKING", "CHECK_FAILED")
         if artwork.status not in map(ArtworkStatus.get_value, not_checked):
             raise CustomException(
                 "The checks are already finished.", code="checks_already_finished"
             )
 
-        cls.save_changes(artwork, status=ArtworkStatus.get_value("CHECKING"))
+        cls.save_changes(
+            artwork,
+            file_size=file_size,
+            status=ArtworkStatus.get_value("CHECKING"),
+        )
         # Queued only after the save is final, so the worker always finds it.
         transaction.on_commit(lambda: run_checks_task.delay(str(artwork.pk)))
         return artwork

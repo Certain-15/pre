@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 from unittest.mock import patch
 
 from django.db import connection
@@ -16,7 +17,7 @@ from apps.companies.choices import CompanyKind
 from apps.companies.services import CompanyService
 from apps.jobs.choices import ArtworkStatus, JobStatus, SpecFileStatus
 from apps.jobs.models import Artwork, ArtworkSlot, Job, SpecFile
-from apps.jobs.serializers import ArtworkSerializer
+from apps.jobs.serializers import ArtworkSerializer, SpecFileSerializer
 from apps.jobs.services import ArtworkService, JobService, SpecFileService
 
 CLIENT = CompanyKind.get_value("CLIENT")
@@ -25,6 +26,9 @@ SPEC_FILES_URL = "/api/v1/spec-files/"
 SLOTS_URL = "/api/v1/artwork-slots/"
 ARTWORKS_URL = "/api/v1/artworks/"
 ADMIN_URL = "/admin/jobs/job/"
+ADMIN_SPEC_FILE_URL = "/admin/jobs/specfile/"
+ADMIN_SLOT_URL = "/admin/jobs/artworkslot/"
+ADMIN_ARTWORK_URL = "/admin/jobs/artwork/"
 UPLOAD_LINK = "https://s3.example.com/presigned-put"
 
 
@@ -54,9 +58,9 @@ def create_slot(job, uploaded_by):
         [
             {
                 "number": 1,
-                "width_in": "10.000",
-                "height_in": "20.000",
-                "bleed_in": "0.125",
+                "width_in": Decimal("10.000"),
+                "height_in": Decimal("20.000"),
+                "bleed_in": Decimal("0.125"),
             }
         ],
     )
@@ -102,6 +106,48 @@ class ListQueryTests(TestCase):
             artworks = ArtworkService.list_artworks(self.pm)
             rows = ArtworkSerializer(artworks, many=True).data
         self.assertEqual(len(rows), 20)
+
+    def test_spec_file_list_is_one_query(self):
+        job = create_jobs(self.company, self.contractor, self.pm, 0, 1)[0]
+        with patch(
+            "apps.jobs.services.FileStorage.upload_link", return_value=UPLOAD_LINK
+        ):
+            for _ in range(20):
+                SpecFileService.start_upload(job, "spec.pdf", self.pm)
+
+        with self.assertNumQueries(1):
+            spec_files = SpecFileService.list_spec_files(job)
+            rows = SpecFileSerializer(spec_files, many=True).data
+        self.assertEqual(len(rows), 20)
+
+    def test_child_admin_lists_run_the_same_queries_for_2_rows_and_for_20(self):
+        self.client.force_login(self.superuser)
+
+        def seed(count):
+            with patch(
+                "apps.jobs.services.FileStorage.upload_link", return_value=UPLOAD_LINK
+            ):
+                for number in range(count):
+                    job = Job.objects.create(
+                        job_code=f"CHILD-{number}",
+                        name=f"Child {number}",
+                        company=self.company,
+                        contractor=self.contractor,
+                        created_by=self.pm,
+                    )
+                    slot = create_slot(job, self.pm)
+                    ArtworkService.start_upload(slot, "art.pdf", self.contractor)
+
+        for url in (ADMIN_SPEC_FILE_URL, ADMIN_SLOT_URL, ADMIN_ARTWORK_URL):
+            with self.subTest(url=url):
+                Job.objects.all().hard_delete()
+                seed(2)
+                with CaptureQueriesContext(connection) as two_rows:
+                    self.assertEqual(self.client.get(url).status_code, 200)
+                Job.objects.all().hard_delete()
+                seed(20)
+                with self.assertNumQueries(len(two_rows)):
+                    self.assertEqual(self.client.get(url).status_code, 200)
 
 
 class JobAPITests(TestCase):

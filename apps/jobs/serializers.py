@@ -77,19 +77,19 @@ class FileUploadRequestSerializer(serializers.Serializer):
 class FileUploadedSerializer(serializers.Serializer):
     """Sent after the browser finishes uploading a file to S3."""
 
-    file_size = serializers.IntegerField(min_value=0, required=False)
+    file_size = serializers.IntegerField(required=False)
 
 
 class ArtworkSlotSerializer(serializers.Serializer):
     """Fields of an artwork slot created when confirming a spec file."""
 
     id = serializers.UUIDField(read_only=True)
-    number = serializers.IntegerField(min_value=1)
+    number = serializers.IntegerField()
     label = serializers.CharField(max_length=100, required=False, allow_blank=True)
     width_in = serializers.DecimalField(max_digits=9, decimal_places=3)
     height_in = serializers.DecimalField(max_digits=9, decimal_places=3)
     bleed_in = serializers.DecimalField(max_digits=6, decimal_places=3)
-    scale = serializers.IntegerField(min_value=1, required=False, default=1)
+    scale = serializers.IntegerField(required=False, default=1)
     colours = serializers.ListField(
         child=serializers.CharField(max_length=100), required=False, default=list
     )
