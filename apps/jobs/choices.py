@@ -14,12 +14,6 @@ class SpecFileStatus(ChoiceEnum):
     CONFIRMED = ("confirmed", "Confirmed")
 
 
-class ReadMethod(ChoiceEnum):
-    LIBRARY = ("library", "Library")
-    OCR = ("ocr", "OCR")
-    AI = ("ai", "AI")
-
-
 class ArtworkStatus(ChoiceEnum):
     UPLOADING = ("uploading", "Uploading")
     CHECKING = ("checking", "Checking")

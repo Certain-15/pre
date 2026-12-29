@@ -3,7 +3,8 @@ from django.db import models
 from django.db.models.functions import Lower
 
 from apps.base.models import BaseModel
-from apps.jobs.choices import ArtworkStatus, JobStatus, ReadMethod, SpecFileStatus
+from apps.jobs.choices import ArtworkStatus, JobStatus, SpecFileStatus
+from apps.preflight.choices import ReadMethod
 
 
 class Job(BaseModel):

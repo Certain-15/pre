@@ -17,9 +17,8 @@ from apps.jobs.models import Artwork, ArtworkSlot, Job, SpecFile
 
 # MODULE 6, notify(). Is it built? Then remove the # from the lines below.
 # from apps.notifications.services import NotificationService
-# MODULE 5, preflight. Is it built? Then remove the # from the lines below.
-# from apps.preflight.exceptions import FileNotReadable
-# from apps.preflight.services import PreflightService
+from apps.preflight.exceptions import FileNotReadable
+from apps.preflight.services import PreflightService
 
 CONTRACTOR = RoleChoices.get_value("CONTRACTOR")
 MAX_SMALL_INT = 32767
@@ -169,18 +168,20 @@ class SpecFileService(BaseService):
         JobService.validate_file_size(file_size)
 
         retry = ("UPLOADING", "READING", "READ_FAILED")
-        if spec_file.status not in map(SpecFileStatus.get_value, retry):
-            raise CustomException(
-                "This spec file has already been read.",
-                code="spec_file_already_read",
-            )
+        with transaction.atomic():
+            spec_file = SpecFile.objects.select_for_update().get(pk=spec_file.pk)
+            if spec_file.status not in map(SpecFileStatus.get_value, retry):
+                raise CustomException(
+                    "This spec file has already been read.",
+                    code="spec_file_already_read",
+                )
 
-        cls.save_changes(
-            spec_file,
-            file_size=file_size,
-            status=SpecFileStatus.get_value("READING"),
-        )
-        transaction.on_commit(lambda: read_spec_file_task.delay(str(spec_file.pk)))
+            cls.save_changes(
+                spec_file,
+                file_size=file_size,
+                status=SpecFileStatus.get_value("READING"),
+            )
+            transaction.on_commit(lambda: read_spec_file_task.delay(str(spec_file.pk)))
         return spec_file
 
     @classmethod
@@ -191,27 +192,26 @@ class SpecFileService(BaseService):
         if spec_file.status != SpecFileStatus.get_value("READING"):
             return
 
-        # MODULE 5, preflight. Is it built? Then remove the # from the lines below.
-        # try:
-        #     with FileStorage.download(spec_file.file_key) as path:
-        #         read_method, read_values = PreflightService.read_spec_file(path)
-        #     cls.save_changes(
-        #         spec_file,
-        #         read_method=read_method,
-        #         read_values=read_values,
-        #         status=SpecFileStatus.get_value("READ"),
-        #     )
-        # except FileNotReadable:
-        #     with transaction.atomic():
-        #         cls.save_changes(
-        #             spec_file, status=SpecFileStatus.get_value("READ_FAILED")
-        #         )
-        #         # MODULE 6, notify(). Is it built? Then remove the # from the lines below.
-        #         # NotificationService.notify(
-        #         #     [spec_file.uploaded_by],
-        #         #     title="We could not read your spec file.",
-        #         #     message=spec_file.file_name,
-        #         # )
+        try:
+            with FileStorage.download(spec_file.file_key) as path:
+                read_method, read_values = PreflightService.read_spec_file(path)
+            cls.save_changes(
+                spec_file,
+                read_method=read_method,
+                read_values=read_values,
+                status=SpecFileStatus.get_value("READ"),
+            )
+        except FileNotReadable:
+            with transaction.atomic():
+                cls.save_changes(
+                    spec_file, status=SpecFileStatus.get_value("READ_FAILED")
+                )
+                # MODULE 6, notify(). Is it built? Then remove the # from the lines below.
+                # NotificationService.notify(
+                #     [spec_file.uploaded_by],
+                #     title="We could not read your spec file.",
+                #     message=spec_file.file_name,
+                # )
 
     @staticmethod
     def _validate_slots(slots):
@@ -319,8 +319,7 @@ class ArtworkService(BaseService):
         """Return the artwork with its newest check results in latest_run."""
 
         artwork = cls.get_artwork_for_user(user, artwork_id)
-        # MODULE 5, preflight. Is it built? Then remove the # from the lines below.
-        # artwork.latest_run = PreflightService.get_latest_run(artwork)
+        artwork.latest_run = PreflightService.get_latest_run(artwork)
         return artwork
 
     @classmethod
@@ -365,18 +364,20 @@ class ArtworkService(BaseService):
         JobService.validate_file_size(file_size)
 
         not_checked = ("UPLOADING", "CHECKING", "CHECK_FAILED")
-        if artwork.status not in map(ArtworkStatus.get_value, not_checked):
-            raise CustomException(
-                "The checks are already finished.", code="checks_already_finished"
-            )
+        with transaction.atomic():
+            artwork = Artwork.objects.select_for_update().get(pk=artwork.pk)
+            if artwork.status not in map(ArtworkStatus.get_value, not_checked):
+                raise CustomException(
+                    "The checks are already finished.", code="checks_already_finished"
+                )
 
-        cls.save_changes(
-            artwork,
-            file_size=file_size,
-            status=ArtworkStatus.get_value("CHECKING"),
-        )
-        # Queued only after the save is final, so the worker always finds it.
-        transaction.on_commit(lambda: run_checks_task.delay(str(artwork.pk)))
+            cls.save_changes(
+                artwork,
+                file_size=file_size,
+                status=ArtworkStatus.get_value("CHECKING"),
+            )
+            # Queued only after the save is final, so the worker always finds it.
+            transaction.on_commit(lambda: run_checks_task.delay(str(artwork.pk)))
         return artwork
 
     @classmethod
@@ -391,29 +392,28 @@ class ArtworkService(BaseService):
         if artwork.status != ArtworkStatus.get_value("CHECKING"):
             return
 
-        # MODULE 5, preflight. Is it built? Then remove the # from the lines below.
-        # slot = artwork.slot
-        # spec = {
-        #     "width_in": float(slot.width_in),
-        #     "height_in": float(slot.height_in),
-        #     "bleed_in": float(slot.bleed_in),
-        #     "scale": slot.scale,
-        #     "colours": slot.colours,
-        # }
-        # try:
-        #     with FileStorage.download(artwork.file_key) as path:
-        #         PreflightService.run_checks(artwork, spec, path)
-        #     status, title = "CHECKED", "The checks on your artwork are ready."
-        # except FileNotReadable:
-        #     status, title = "CHECK_FAILED", "We could not read your artwork file."
-        #
-        # # Both are saved or none: the status and the message go together.
-        # with transaction.atomic():
-        #     cls.save_changes(artwork, status=ArtworkStatus.get_value(status))
-        #     # MODULE 6, notify(). Is it built? Then remove the # from the lines below.
-        #     # NotificationService.notify(
-        #     #     [artwork.uploaded_by], title=title, message=artwork.file_name
-        #     # )
+        slot = artwork.slot
+        spec = {
+            "width_in": float(slot.width_in),
+            "height_in": float(slot.height_in),
+            "bleed_in": float(slot.bleed_in),
+            "scale": slot.scale,
+            "colours": slot.colours,
+        }
+        try:
+            with FileStorage.download(artwork.file_key) as path:
+                PreflightService.run_checks(artwork, spec, path)
+            status, title = "CHECKED", "The checks on your artwork are ready."
+        except FileNotReadable:
+            status, title = "CHECK_FAILED", "We could not read your artwork file."
+
+        # Both are saved or none: the status and the message go together.
+        with transaction.atomic():
+            cls.save_changes(artwork, status=ArtworkStatus.get_value(status))
+            # MODULE 6, notify(). Is it built? Then remove the # from the lines below.
+            # NotificationService.notify(
+            #     [artwork.uploaded_by], title=title, message=artwork.file_name
+            # )
 
     @classmethod
     def approve(cls, artwork, decided_by):
@@ -449,8 +449,9 @@ class ArtworkService(BaseService):
     def _save_decision(cls, artwork, decision, decided_by, title, comment=""):
         """Save who decided what, and tell the uploader. Both are saved or none."""
 
-        cls._raise_unless_checked(artwork)
         with transaction.atomic():
+            artwork = Artwork.objects.select_for_update().get(pk=artwork.pk)
+            cls._raise_unless_checked(artwork)
             cls.save_changes(
                 artwork,
                 status=ArtworkStatus.get_value(decision),

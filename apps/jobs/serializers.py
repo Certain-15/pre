@@ -3,9 +3,7 @@ from rest_framework import serializers
 from apps.authentication.serializers import UserSummarySerializer
 from apps.companies.serializers import CompanySummarySerializer
 from apps.jobs.choices import ArtworkStatus, JobStatus
-
-# MODULE 5, preflight. Is it built? Then remove the # from the lines below.
-# from apps.preflight.serializers import CheckRunSerializer
+from apps.preflight.serializers import CheckRunSerializer
 
 
 class JobSerializer(serializers.Serializer):
@@ -127,8 +125,7 @@ class ArtworkSerializer(serializers.Serializer):
 class ArtworkDetailSerializer(ArtworkSerializer):
     """One artwork with its newest check results. Empty before the first run."""
 
-    # MODULE 5, preflight. Is it built? Then remove the # from the lines below.
-    # latest_run = CheckRunSerializer()
+    latest_run = CheckRunSerializer()
 
 
 class SendBackSerializer(serializers.Serializer):

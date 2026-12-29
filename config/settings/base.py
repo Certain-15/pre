@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.companies",
     "apps.jobs",
+    "apps.preflight",
     # each module adds its own line here when it is built
 ]
 

@@ -35,6 +35,7 @@ urlpatterns = [
     path("api/v1/auth/", include("apps.authentication.urls")),
     path("api/v1/", include("apps.companies.urls")),
     path("api/v1/", include("apps.jobs.urls")),
+    path("api/v1/", include("apps.preflight.urls")),
 ]
 
 

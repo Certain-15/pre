@@ -123,11 +123,11 @@ class ListQueryTests(TestCase):
     def test_child_admin_lists_run_the_same_queries_for_2_rows_and_for_20(self):
         self.client.force_login(self.superuser)
 
-        def seed(count):
+        def seed(first, last):
             with patch(
                 "apps.jobs.services.FileStorage.upload_link", return_value=UPLOAD_LINK
             ):
-                for number in range(count):
+                for number in range(first, last):
                     job = Job.objects.create(
                         job_code=f"CHILD-{number}",
                         name=f"Child {number}",
@@ -138,16 +138,18 @@ class ListQueryTests(TestCase):
                     slot = create_slot(job, self.pm)
                     ArtworkService.start_upload(slot, "art.pdf", self.contractor)
 
-        for url in (ADMIN_SPEC_FILE_URL, ADMIN_SLOT_URL, ADMIN_ARTWORK_URL):
-            with self.subTest(url=url):
-                Job.objects.all().hard_delete()
-                seed(2)
-                with CaptureQueriesContext(connection) as two_rows:
-                    self.assertEqual(self.client.get(url).status_code, 200)
-                Job.objects.all().hard_delete()
-                seed(20)
-                with self.assertNumQueries(len(two_rows)):
-                    self.assertEqual(self.client.get(url).status_code, 200)
+        urls = (ADMIN_SPEC_FILE_URL, ADMIN_SLOT_URL, ADMIN_ARTWORK_URL)
+        seed(0, 2)
+        counts = {}
+        for url in urls:
+            with CaptureQueriesContext(connection) as two_rows:
+                self.assertEqual(self.client.get(url).status_code, 200)
+            counts[url] = len(two_rows)
+
+        seed(2, 20)
+        for url in urls:
+            with self.subTest(url=url), self.assertNumQueries(counts[url]):
+                self.assertEqual(self.client.get(url).status_code, 200)
 
 
 class JobAPITests(TestCase):
