@@ -3,7 +3,12 @@ from django.contrib import admin
 from apps.base.admin import ServiceAdmin
 from apps.jobs.forms import JobAdminForm
 from apps.jobs.models import Artwork, ArtworkSlot, Job, SpecFile
-from apps.jobs.services import ArtworkService, JobService, SpecFileService
+from apps.jobs.services import (
+    ArtworkService,
+    ArtworkSlotService,
+    JobService,
+    SpecFileService,
+)
 
 
 @admin.register(Job)
@@ -41,7 +46,7 @@ class SpecFileAdmin(ServiceAdmin):
     )
 
     def get_queryset(self, request):
-        return SpecFile.objects.select_related("job", "uploaded_by", "confirmed_by")
+        return self.service.list_spec_files()
 
     def has_add_permission(self, request):
         return False
@@ -51,19 +56,19 @@ class SpecFileAdmin(ServiceAdmin):
 
 
 @admin.register(ArtworkSlot)
-class ArtworkSlotAdmin(admin.ModelAdmin):
+class ArtworkSlotAdmin(ServiceAdmin):
     """List artwork slots created when confirming a spec file."""
 
+    service = ArtworkSlotService
     list_display = ("spec_file", "number", "label", "width_in", "height_in", "bleed_in")
-    search_fields = ("label",)
+
+    def get_queryset(self, request):
+        return self.service.list_artwork_slots()
 
     def has_add_permission(self, request):
         return False
 
     def has_change_permission(self, request, obj=None):
-        return False
-
-    def has_delete_permission(self, request, obj=None):
         return False
 
 
