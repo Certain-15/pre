@@ -14,5 +14,11 @@ celery==5.7.0
 boto3==1.45.0
 requests==2.34.2
 
+# file reading and checks
+pikepdf==10.18.6
+pypdfium2==5.16.1
+pytesseract==0.3.13
+Pillow==13.0.0
+
 # code style
 black==26.12.0

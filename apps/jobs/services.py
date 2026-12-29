@@ -306,7 +306,9 @@ class ArtworkService(BaseService):
     def get_artwork(artwork_id):
         """Return any artwork, for the task. An API uses get_artwork_for_user."""
 
-        return Artwork.objects.select_related("slot", "uploaded_by").get(pk=artwork_id)
+        return Artwork.objects.select_related(
+            "slot__spec_file__job", "uploaded_by"
+        ).get(pk=artwork_id)
 
     @classmethod
     def get_artwork_for_user(cls, user, artwork_id):
@@ -399,6 +401,7 @@ class ArtworkService(BaseService):
             "bleed_in": float(slot.bleed_in),
             "scale": slot.scale,
             "colours": slot.colours,
+            "job_code": slot.spec_file.job.job_code,
         }
         try:
             with FileStorage.download(artwork.file_key) as path:
@@ -409,10 +412,13 @@ class ArtworkService(BaseService):
 
         # Both are saved or none: the status and the message go together.
         with transaction.atomic():
-            cls.save_changes(artwork, status=ArtworkStatus.get_value(status))
+            locked = Artwork.objects.select_for_update().get(pk=artwork.pk)
+            if locked.status != ArtworkStatus.get_value("CHECKING"):
+                return
+            cls.save_changes(locked, status=ArtworkStatus.get_value(status))
             # MODULE 6, notify(). Is it built? Then remove the # from the lines below.
             # NotificationService.notify(
-            #     [artwork.uploaded_by], title=title, message=artwork.file_name
+            #     [locked.uploaded_by], title=title, message=locked.file_name
             # )
 
     @classmethod
