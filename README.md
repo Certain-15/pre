@@ -10,8 +10,8 @@ python-weo_preflight_checker/
 │   ├── base/             shared code, no tables
 │   ├── authentication/   login with an emailed code, users, passwords
 │   ├── companies/        companies we work for
-│   ├── jobs/             later: module 4
-│   ├── preflight/        later: module 5
+│   ├── jobs/             jobs, spec files, artwork slots and artworks
+│   ├── preflight/        pass marks, check runs and results (Part 1: dummy data)
 │   ├── notifications/    the emails; its tables come later: module 6
 │   └── logs/             later: module 7
 ├── config/
@@ -96,6 +96,34 @@ Keeps the companies we work for (`Company`, with `CompanyKind` currently support
 | GET | `companies/` | List companies (`?search=`, `?kind=`, `?limit=`, `?offset=`, `?pagination=false`) |
 | POST | `companies/` | Create a company |
 | PATCH | `companies/<id>/` | Edit a company |
+
+## Jobs module
+
+Manages the workflow from job creation to artwork approval: `Job`, `SpecFile`, `ArtworkSlot` and `Artwork`. Large files upload straight to S3 using presigned links from `FileStorage`, and background tasks (`read_spec_file_task`, `run_checks_task`) run via Celery. Contractors see only their assigned jobs and artworks (other IDs return `404`).
+
+Module 5 (`PreflightService`) is active with dummy data. Integration calls to module 6 (`NotificationService.notify`) remain commented under `# MODULE 6` markers until that module is built.
+
+| Method | URL, under `/api/v1/` | What it does |
+| --- | --- | --- |
+| GET, POST | `jobs/` | List jobs (`?search=`, `?company_id=`, `?contractor_id=`, `?status=`), create a job |
+| GET, PATCH | `jobs/<id>/` | View or edit a job |
+| GET, POST | `jobs/<id>/spec-files/` | List spec files, request an upload link |
+| POST | `spec-files/<id>/uploaded/` | Confirm S3 upload and start reading |
+| POST | `spec-files/<id>/confirm/` | Confirm a read spec file and create artwork slots |
+| GET, POST | `artwork-slots/<id>/artworks/` | List artworks, request an upload link for the next version |
+| GET | `artworks/<id>/` | View an artwork with `latest_run` |
+| POST | `artworks/<id>/uploaded/` | Confirm S3 upload and start checks |
+| POST | `artworks/<id>/approve/` | Approve a checked artwork |
+| POST | `artworks/<id>/send-back/` | Send a checked artwork back with a comment |
+
+## Preflight module
+
+Stores pass marks (`Rule`), check runs (`CheckRun`) and check results (`CheckResult`) for the 18 artwork checks (`CheckCode`, `CheckLevel`), plus `ReadMethod`. **Part 1** returns dummy check results and spec values from `apps/preflight/dummy_data.py` so frontend work can start; Part 2 will replace them with real file reading.
+
+| Method | URL, under `/api/v1/` | Who | What it does |
+| --- | --- | --- | --- |
+| GET | `preflight/rules/` | Admin | Read the pass marks |
+| PATCH | `preflight/rules/` | Admin | Update the pass marks (must be greater than `0`) |
 
 ## Local setup
 
